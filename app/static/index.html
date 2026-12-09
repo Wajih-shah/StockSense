@@ -1,0 +1,691 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>StockSense · Central Admin Dashboard</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = { theme: { extend: { fontFamily: { sans: ['Inter', 'ui-sans-serif', 'system-ui'] } } } };
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    body { background: radial-gradient(1200px 600px at 10% -10%, #1e293b 0%, #0b1120 55%) fixed; }
+    .card { background: rgba(15, 23, 42, .75); border: 1px solid rgba(51, 65, 85, .6); backdrop-filter: blur(6px); }
+    .input { width: 100%; background: #0f172a; border: 1px solid #334155; border-radius: .5rem; padding: .5rem .75rem; font-size: .875rem; color: #e2e8f0; }
+    .input:focus { outline: none; border-color: #6366f1; box-shadow: 0 0 0 2px rgba(99,102,241,.3); }
+    .label { display:block; font-size: .7rem; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: #94a3b8; margin-bottom: .25rem; }
+    .btn { display:inline-flex; align-items:center; justify-content:center; gap:.4rem; border-radius:.5rem; padding:.5rem 1rem; font-size:.875rem; font-weight:600; transition: all .15s; }
+    .btn:disabled { opacity: .5; cursor: not-allowed; }
+    .btn-primary { background:#4f46e5; color:white; } .btn-primary:hover:not(:disabled) { background:#6366f1; }
+    .btn-ghost { background:#1e293b; color:#cbd5e1; border:1px solid #334155; } .btn-ghost:hover { background:#273449; }
+    .tab-active { background:#4f46e5 !important; color:white !important; border-color:#6366f1 !important; }
+    th { font-size:.68rem; letter-spacing:.06em; text-transform:uppercase; color:#94a3b8; font-weight:600; text-align:left; padding:.6rem .75rem; }
+    td { padding:.55rem .75rem; font-size:.85rem; border-top:1px solid rgba(51,65,85,.5); }
+    .num { font-variant-numeric: tabular-nums; }
+    .pulse-dot { animation: pulse 2s infinite; } @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.35} }
+    ::-webkit-scrollbar { width: 8px; height: 8px; } ::-webkit-scrollbar-thumb { background:#334155; border-radius:4px; }
+  </style>
+</head>
+<body class="min-h-full text-slate-200 font-sans antialiased">
+
+<!-- ============================ HEADER ============================ -->
+<header class="border-b border-slate-800/80 bg-slate-950/60 backdrop-blur sticky top-0 z-30">
+  <div class="max-w-[1500px] mx-auto px-6 py-3 flex flex-wrap items-center gap-4 justify-between">
+    <div class="flex items-center gap-3">
+      <div class="h-9 w-9 rounded-xl bg-gradient-to-br from-indigo-500 to-cyan-400 grid place-items-center font-black text-slate-950">S</div>
+      <div>
+        <h1 class="text-lg font-bold tracking-tight">StockSense <span class="text-slate-500 font-medium">· Central Admin</span></h1>
+        <p class="text-xs text-slate-400">Concurrency-safe multi-warehouse inventory engine</p>
+      </div>
+    </div>
+    <div class="flex items-center gap-3 text-xs">
+      <span id="ledgerBadge" class="px-3 py-1.5 rounded-full border border-slate-700 bg-slate-800 text-slate-300">Ledger: checking…</span>
+      <span class="flex items-center gap-1.5 text-slate-400"><span id="liveDot" class="h-2 w-2 rounded-full bg-slate-500"></span><span id="lastRefresh">connecting…</span></span>
+      <a href="/docs" target="_blank" class="btn btn-ghost !py-1.5 !text-xs">Swagger /docs ↗</a>
+      <a href="/api/health" target="_blank" class="btn btn-ghost !py-1.5 !text-xs">/api/health ↗</a>
+    </div>
+  </div>
+</header>
+
+<main class="max-w-[1500px] mx-auto px-6 py-6 space-y-6">
+
+  <!-- ============================ KPI STRIP ============================ -->
+  <section id="kpis" class="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-7 gap-3"></section>
+
+  <!-- ======================= WAREHOUSE FILTER TABS ===================== -->
+  <section class="flex flex-wrap items-center gap-2">
+    <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 mr-1">Warehouse</span>
+    <div id="whTabs" class="flex flex-wrap gap-2"></div>
+  </section>
+
+  <div class="grid grid-cols-1 xl:grid-cols-4 gap-6">
+    <!-- ============================ MAIN ============================ -->
+    <div class="xl:col-span-3 space-y-4">
+      <nav id="sectionTabs" class="flex flex-wrap gap-2 border-b border-slate-800 pb-3">
+        <button data-tab="inventory"  class="sec-tab btn btn-ghost">📦 Inventory</button>
+        <button data-tab="orders"     class="sec-tab btn btn-ghost">🧾 Order Operations</button>
+        <button data-tab="ops"        class="sec-tab btn btn-ghost">🏭 Warehouse Ops</button>
+        <button data-tab="ledger"     class="sec-tab btn btn-ghost">📜 Audit Ledger</button>
+        <button data-tab="concurrency" class="sec-tab btn btn-ghost">⚡ Concurrency Proof</button>
+      </nav>
+
+      <!-- ---------------------- INVENTORY TAB ---------------------- -->
+      <section data-panel="inventory" class="panel space-y-4">
+        <div id="whCards" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-3"></div>
+        <div class="card rounded-2xl overflow-hidden">
+          <div class="flex items-center justify-between px-4 py-3 border-b border-slate-800">
+            <h2 class="font-semibold" id="invTitle">Stock levels</h2>
+            <label class="flex items-center gap-2 text-xs text-slate-400">
+              <input type="checkbox" id="lowOnly" class="accent-indigo-500"> Low-stock only
+            </label>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full">
+              <thead class="bg-slate-900/60"><tr>
+                <th>Warehouse</th><th>SKU</th><th>Product</th><th class="text-right">On-hand</th>
+                <th class="text-right">Reserved</th><th class="text-right">Available</th><th class="text-right">Threshold</th>
+                <th class="w-48">Availability</th><th>Status</th>
+              </tr></thead>
+              <tbody id="invBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ---------------------- ORDERS TAB ---------------------- -->
+      <section data-panel="orders" class="panel hidden space-y-4">
+        <form id="orderForm" class="card rounded-2xl p-4 grid grid-cols-1 md:grid-cols-6 gap-3 items-end">
+          <div class="md:col-span-6 flex items-center justify-between">
+            <h2 class="font-semibold">Quick place order</h2>
+            <span class="text-xs text-slate-500">Reserves stock under a row lock · <code>POST /api/orders</code></span>
+          </div>
+          <div><label class="label">Customer</label><input name="customer_name" class="input" required value="Walk-in Customer"></div>
+          <div class="md:col-span-2"><label class="label">Product</label><select name="product_id" class="input sel-product" required></select></div>
+          <div><label class="label">Warehouse</label><select name="warehouse_id" class="input sel-wh-auto"></select></div>
+          <div><label class="label">Quantity</label><input name="quantity" type="number" min="1" value="1" class="input" required></div>
+          <div><label class="label">Idempotency-Key</label><input name="idem" class="input" placeholder="optional"></div>
+          <div class="md:col-span-6 flex justify-end"><button class="btn btn-primary">Place order</button></div>
+        </form>
+
+        <div class="card rounded-2xl overflow-hidden">
+          <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-slate-800">
+            <h2 class="font-semibold">Live order stream <span id="orderScope" class="text-slate-500 font-normal text-sm"></span></h2>
+            <div class="flex gap-1" id="orderStatusFilter">
+              <button data-status="" class="ost btn btn-ghost !py-1 !px-3 !text-xs">All</button>
+              <button data-status="PLACED" class="ost btn btn-ghost !py-1 !px-3 !text-xs">Placed</button>
+              <button data-status="DELIVERED" class="ost btn btn-ghost !py-1 !px-3 !text-xs">Delivered</button>
+              <button data-status="CANCELLED" class="ost btn btn-ghost !py-1 !px-3 !text-xs">Cancelled</button>
+            </div>
+          </div>
+          <div class="overflow-x-auto max-h-[560px]">
+            <table class="w-full">
+              <thead class="bg-slate-900/60 sticky top-0"><tr>
+                <th>#</th><th>Customer</th><th>Warehouse</th><th>SKU</th><th class="text-right">Qty</th>
+                <th class="text-right">Value</th><th>Status</th><th>Created</th><th class="text-right">Actions</th>
+              </tr></thead>
+              <tbody id="ordersBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ---------------------- WAREHOUSE OPS TAB ---------------------- -->
+      <section data-panel="ops" class="panel hidden space-y-4">
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <form id="movementForm" class="card rounded-2xl p-5 space-y-3">
+            <div>
+              <h2 class="font-semibold">Restock / Adjustment</h2>
+              <p class="text-xs text-slate-500">Writes an immutable ledger entry · <code>POST /api/movements</code></p>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <div><label class="label">Warehouse</label><select name="warehouse_id" class="input sel-wh" required></select></div>
+              <div><label class="label">Product</label><select name="product_id" class="input sel-product" required></select></div>
+              <div><label class="label">Type</label>
+                <select name="movement_type" class="input">
+                  <option value="IN">IN — incoming restock</option>
+                  <option value="OUT">OUT — write-off / dispatch</option>
+                  <option value="ADJUSTMENT">ADJUSTMENT — signed delta</option>
+                </select></div>
+              <div><label class="label">Quantity</label><input name="quantity" type="number" value="50" class="input" required></div>
+            </div>
+            <div><label class="label">Note</label><input name="note" class="input" placeholder="e.g. PO-2291 supplier delivery"></div>
+            <button class="btn btn-primary w-full">Record movement</button>
+          </form>
+
+          <form id="transferForm" class="card rounded-2xl p-5 space-y-3">
+            <div>
+              <h2 class="font-semibold">Inter-warehouse transfer</h2>
+              <p class="text-xs text-slate-500">Atomic, deadlock-free sorted locks · <code>POST /api/transfers</code></p>
+            </div>
+            <div><label class="label">Product</label><select name="product_id" class="input sel-product" required></select></div>
+            <div class="grid grid-cols-2 gap-3">
+              <div><label class="label">From</label><select name="from_warehouse_id" class="input sel-wh" required></select></div>
+              <div><label class="label">To</label><select name="to_warehouse_id" class="input sel-wh" required></select></div>
+              <div><label class="label">Quantity</label><input name="quantity" type="number" min="1" value="25" class="input" required></div>
+              <div><label class="label">Note</label><input name="note" class="input" placeholder="Rebalance low stock"></div>
+            </div>
+            <div id="transferHint" class="text-xs text-slate-400"></div>
+            <button class="btn btn-primary w-full">Execute transfer</button>
+          </form>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <form id="productForm" class="card rounded-2xl p-5 space-y-3">
+            <h2 class="font-semibold">New product (SKU)</h2>
+            <div class="grid grid-cols-2 gap-3">
+              <div><label class="label">SKU</label><input name="sku" class="input" placeholder="SKU-MSE-06" required></div>
+              <div><label class="label">Name</label><input name="name" class="input" placeholder="Ergo Mouse" required></div>
+              <div><label class="label">Category</label><input name="category" class="input" value="General"></div>
+              <div><label class="label">Unit price</label><input name="unit_price" type="number" step="0.01" min="0" value="25" class="input" required></div>
+              <div class="col-span-2"><label class="label">Low-stock threshold</label><input name="low_stock_threshold" type="number" min="0" value="15" class="input"></div>
+            </div>
+            <button class="btn btn-ghost w-full">Create product</button>
+          </form>
+          <form id="warehouseForm" class="card rounded-2xl p-5 space-y-3">
+            <h2 class="font-semibold">New warehouse</h2>
+            <div class="grid grid-cols-2 gap-3">
+              <div><label class="label">Code</label><input name="code" class="input" placeholder="WH-PEW" required></div>
+              <div><label class="label">City</label><input name="city" class="input" placeholder="Peshawar" required></div>
+              <div><label class="label">Name</label><input name="name" class="input" placeholder="Peshawar Gateway" required></div>
+              <div><label class="label">Capacity</label><input name="capacity" type="number" min="1" value="3000" class="input" required></div>
+            </div>
+            <button class="btn btn-ghost w-full">Create warehouse</button>
+          </form>
+        </div>
+      </section>
+
+      <!-- ---------------------- LEDGER TAB ---------------------- -->
+      <section data-panel="ledger" class="panel hidden space-y-4">
+        <div class="card rounded-2xl overflow-hidden">
+          <div class="px-4 py-3 border-b border-slate-800 flex items-center justify-between">
+            <h2 class="font-semibold">Stock movement ledger <span class="text-slate-500 font-normal text-sm">(append-only)</span></h2>
+            <span class="text-xs text-slate-500">on_hand = Σ quantity_delta</span>
+          </div>
+          <div class="overflow-x-auto max-h-[460px]">
+            <table class="w-full">
+              <thead class="bg-slate-900/60 sticky top-0"><tr>
+                <th>#</th><th>Time</th><th>Warehouse</th><th>SKU</th><th>Type</th><th class="text-right">Δ Qty</th><th>Ref</th><th>Note</th>
+              </tr></thead>
+              <tbody id="movementsBody"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="card rounded-2xl overflow-hidden">
+          <div class="px-4 py-3 border-b border-slate-800"><h2 class="font-semibold">Transfer log</h2></div>
+          <div class="overflow-x-auto max-h-[360px]">
+            <table class="w-full">
+              <thead class="bg-slate-900/60 sticky top-0"><tr>
+                <th>#</th><th>Time</th><th>SKU</th><th>From → To</th><th class="text-right">Qty</th><th>Status</th><th>Note</th>
+              </tr></thead>
+              <tbody id="transfersBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ---------------------- CONCURRENCY TAB ---------------------- -->
+      <section data-panel="concurrency" class="panel hidden space-y-4">
+        <form id="simForm" class="card rounded-2xl p-5 grid grid-cols-1 md:grid-cols-6 gap-3 items-end">
+          <div class="md:col-span-6">
+            <h2 class="font-semibold">Concurrency proof — simultaneous buyers vs. scarce stock</h2>
+            <p class="text-xs text-slate-500">All buyers are released at the same instant against one inventory row · <code>POST /api/simulate/concurrency</code></p>
+          </div>
+          <div class="md:col-span-2"><label class="label">Warehouse</label><select name="warehouse_id" class="input sel-wh"></select></div>
+          <div class="md:col-span-2"><label class="label">Product</label><select name="product_id" class="input sel-product"></select></div>
+          <div><label class="label">Concurrent buyers</label><input name="concurrent_requests" type="number" min="1" max="500" value="60" class="input"></div>
+          <div><label class="label">Qty / order</label><input name="quantity" type="number" min="1" value="1" class="input"></div>
+          <div class="md:col-span-2">
+            <label class="flex items-center gap-2 text-sm text-slate-300 mb-1"><input type="checkbox" name="do_reset" class="accent-indigo-500" checked> Reset available stock to</label>
+            <input name="reset_available_to" type="number" min="0" value="20" class="input">
+          </div>
+          <div class="md:col-span-2">
+            <label class="flex items-center gap-2 text-sm text-slate-300"><input type="checkbox" name="release_after" class="accent-indigo-500"> Cancel simulated orders afterwards</label>
+          </div>
+          <div class="md:col-span-2 flex justify-end"><button id="simBtn" class="btn btn-primary w-full !py-3">⚡ Run load test</button></div>
+        </form>
+        <div id="simResult" class="card rounded-2xl p-6 text-slate-400 text-sm">
+          Tip: choose <b>Multan Express</b> + <b>ProBook 14 Laptop</b> (20 units) and fire 60 buyers.
+          Expected result: <b>20 placed · 40 rejected (409) · 0 oversold · available = 0</b>.
+        </div>
+      </section>
+    </div>
+
+    <!-- ============================ ALERTS SIDEBAR ============================ -->
+    <aside class="space-y-4">
+      <div class="card rounded-2xl overflow-hidden">
+        <div class="px-4 py-3 border-b border-slate-800 flex items-center justify-between">
+          <h2 class="font-semibold">🔔 Low-stock alerts</h2>
+          <span id="alertCount" class="text-xs px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30">0</span>
+        </div>
+        <ul id="alertsList" class="divide-y divide-slate-800 max-h-[640px] overflow-y-auto"></ul>
+      </div>
+    </aside>
+  </div>
+</main>
+
+<div id="toasts" class="fixed bottom-5 right-5 space-y-2 z-50 w-96 max-w-[92vw]"></div>
+
+<script>
+/* =========================================================================
+   StockSense Admin — zero-build vanilla JS
+   ========================================================================= */
+const state = {
+  summary: null,
+  products: [],
+  selectedWh: null,        // null = all warehouses
+  tab: 'inventory',
+  orderStatus: '',
+  optionsKey: '',
+  busy: false,
+};
+
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmt = (n) => Number(n ?? 0).toLocaleString();
+const money = (n) => '$' + Number(n ?? 0).toLocaleString(undefined, { maximumFractionDigits: 0 });
+const time = (iso) => iso ? new Date(iso).toLocaleTimeString() : '—';
+const dateTime = (iso) => iso ? new Date(iso).toLocaleString() : '—';
+
+async function api(path, opts = {}) {
+  const res = await fetch(path, {
+    headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) },
+    ...opts,
+  });
+  let body = null;
+  try { body = await res.json(); } catch { /* empty */ }
+  if (!res.ok) {
+    let msg = body?.detail ?? res.statusText;
+    if (Array.isArray(msg)) msg = msg.map(e => `${(e.loc || []).slice(1).join('.')}: ${e.msg}`).join('; ');
+    const err = new Error(`${res.status} · ${msg}`);
+    err.status = res.status;
+    throw err;
+  }
+  return { status: res.status, body };
+}
+
+function toast(msg, kind = 'ok') {
+  const colors = { ok: 'border-emerald-500/40 bg-emerald-500/10 text-emerald-200', err: 'border-rose-500/40 bg-rose-500/10 text-rose-200', info: 'border-indigo-500/40 bg-indigo-500/10 text-indigo-200' };
+  const el = document.createElement('div');
+  el.className = `card rounded-xl px-4 py-3 text-sm border ${colors[kind]} shadow-xl transition-all`;
+  el.textContent = msg;
+  $('#toasts').appendChild(el);
+  setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 300); }, 4200);
+}
+
+const whById = (id) => state.summary?.warehouses.find(w => w.id === id);
+
+/* ------------------------------ rendering ------------------------------ */
+function renderKpis() {
+  const t = state.summary.totals, l = state.summary.ledger;
+  const scope = state.selectedWh ? whById(state.selectedWh) : null;
+  const src = scope ? {
+    on_hand: scope.on_hand, reserved: scope.reserved, available: scope.available,
+    active_orders: scope.orders.placed, delivered_orders: scope.orders.delivered, open_alerts: scope.open_alerts,
+  } : t;
+  const cards = [
+    ['Total On-Hand', fmt(src.on_hand), 'physical units', 'text-slate-100'],
+    ['Reserved', fmt(src.reserved), 'held for open orders', 'text-amber-300'],
+    ['Available', fmt(src.available), 'on-hand − reserved', 'text-emerald-300'],
+    ['Active Orders', fmt(src.active_orders), 'status PLACED', 'text-indigo-300'],
+    ['Delivered', fmt(src.delivered_orders), 'fulfilled orders', 'text-cyan-300'],
+    ['Low-Stock Alerts', fmt(src.open_alerts), 'open alerts', src.open_alerts ? 'text-rose-300' : 'text-slate-100'],
+    ['Ledger Integrity', `${l.reconciled_pct}%`, l.reconciled ? `${l.pairs_checked} pairs reconciled` : `${l.ledger_mismatches + l.reservation_mismatches} mismatches!`, l.reconciled ? 'text-emerald-300' : 'text-rose-400'],
+  ];
+  $('#kpis').innerHTML = cards.map(([label, value, sub, color]) => `
+    <div class="card rounded-2xl p-4">
+      <div class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">${label}</div>
+      <div class="mt-1 text-2xl font-extrabold num ${color}">${value}</div>
+      <div class="text-xs text-slate-500 mt-0.5">${sub}</div>
+    </div>`).join('');
+
+  const badge = $('#ledgerBadge');
+  badge.textContent = l.reconciled ? `✔ Reconciled: ${l.reconciled_pct}%` : `✖ Ledger mismatch (${l.reconciled_pct}%)`;
+  badge.className = 'px-3 py-1.5 rounded-full border font-semibold ' + (l.reconciled
+    ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
+    : 'border-rose-500/40 bg-rose-500/10 text-rose-300');
+}
+
+function renderWhTabs() {
+  const ws = state.summary.warehouses;
+  const btn = (id, label, extra = '') => `<button data-wh="${id ?? ''}" class="wh-tab btn btn-ghost !py-1.5 !text-xs ${state.selectedWh === id ? 'tab-active' : ''}">${label}${extra}</button>`;
+  $('#whTabs').innerHTML = btn(null, 'All warehouses') + ws.map(w =>
+    btn(w.id, esc(w.name), w.open_alerts ? ` <span class="ml-1 px-1.5 rounded-full bg-rose-500/20 text-rose-300">${w.open_alerts}</span>` : '')).join('');
+  $$('.wh-tab').forEach(b => b.onclick = () => {
+    state.selectedWh = b.dataset.wh ? Number(b.dataset.wh) : null;
+    renderAll(); loadTabData();
+  });
+}
+
+function availabilityBar(item) {
+  const ref = Math.max(item.on_hand, item.low_stock_threshold * 3, 1);
+  const pct = Math.min(100, Math.round(100 * item.available / ref));
+  const resPct = Math.min(100 - pct, Math.round(100 * item.reserved / ref));
+  const color = item.available <= item.low_stock_threshold ? 'bg-rose-500' : item.available <= item.low_stock_threshold * 2 ? 'bg-amber-400' : 'bg-emerald-500';
+  return `<div class="h-2.5 w-full rounded-full bg-slate-800 overflow-hidden flex">
+      <div class="${color}" style="width:${pct}%"></div><div class="bg-amber-500/40" style="width:${resPct}%"></div></div>`;
+}
+
+function renderWhCards() {
+  const ws = state.selectedWh ? [whById(state.selectedWh)] : state.summary.warehouses;
+  $('#whCards').className = state.selectedWh ? 'grid grid-cols-1 gap-3' : 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-3';
+  $('#whCards').innerHTML = ws.filter(Boolean).map(w => {
+    const util = Math.min(100, w.utilization_pct);
+    return `
+    <div class="card rounded-2xl p-4 cursor-pointer hover:border-indigo-500/60 transition" data-whcard="${w.id}">
+      <div class="flex items-start justify-between">
+        <div><div class="text-xs text-slate-400 font-mono">${esc(w.code)}</div><div class="font-semibold leading-tight">${esc(w.name)}</div><div class="text-xs text-slate-500">${esc(w.city)}</div></div>
+        ${w.open_alerts ? `<span class="text-[10px] px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30">${w.open_alerts} alert${w.open_alerts > 1 ? 's' : ''}</span>` : '<span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-500/30">healthy</span>'}
+      </div>
+      <div class="grid grid-cols-3 gap-2 mt-3 text-center">
+        <div><div class="text-[10px] uppercase text-slate-500">On-hand</div><div class="font-bold num">${fmt(w.on_hand)}</div></div>
+        <div><div class="text-[10px] uppercase text-slate-500">Reserved</div><div class="font-bold num text-amber-300">${fmt(w.reserved)}</div></div>
+        <div><div class="text-[10px] uppercase text-slate-500">Available</div><div class="font-bold num text-emerald-300">${fmt(w.available)}</div></div>
+      </div>
+      <div class="mt-3 text-[11px] text-slate-400 flex justify-between"><span>Capacity ${fmt(w.capacity)}</span><span>${w.utilization_pct}% used</span></div>
+      <div class="h-1.5 rounded-full bg-slate-800 mt-1 overflow-hidden"><div class="h-full bg-indigo-500" style="width:${util}%"></div></div>
+      <div class="mt-2 text-[11px] text-slate-500 flex justify-between"><span>${w.orders.placed} open · ${w.orders.delivered} delivered</span><span>${money(w.stock_value)}</span></div>
+    </div>`;
+  }).join('');
+  $$('[data-whcard]').forEach(c => c.onclick = () => {
+    if (state.selectedWh) return;
+    state.selectedWh = Number(c.dataset.whcard); renderAll(); loadTabData();
+  });
+}
+
+function renderInventory() {
+  const lowOnly = $('#lowOnly').checked;
+  const rows = state.summary.inventory.filter(i =>
+    (!state.selectedWh || i.warehouse_id === state.selectedWh) && (!lowOnly || i.is_low_stock));
+  $('#invTitle').textContent = state.selectedWh ? `Stock levels — ${whById(state.selectedWh)?.name}` : 'Stock levels — all warehouses';
+  $('#invBody').innerHTML = rows.map(i => `
+    <tr class="hover:bg-slate-800/30">
+      <td><span class="font-mono text-xs text-slate-400">${esc(i.warehouse_code)}</span></td>
+      <td class="font-mono text-xs">${esc(i.sku)}</td>
+      <td>${esc(i.product_name)}</td>
+      <td class="text-right num">${fmt(i.on_hand)}</td>
+      <td class="text-right num text-amber-300">${fmt(i.reserved)}</td>
+      <td class="text-right num font-semibold ${i.is_low_stock ? 'text-rose-300' : 'text-emerald-300'}">${fmt(i.available)}</td>
+      <td class="text-right num text-slate-400">${i.low_stock_threshold}</td>
+      <td>${availabilityBar(i)}</td>
+      <td>${i.available === 0 ? '<span class="text-xs px-2 py-0.5 rounded-full bg-rose-600/30 text-rose-200">OUT</span>'
+          : i.is_low_stock ? '<span class="text-xs px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-300">LOW</span>'
+          : '<span class="text-xs px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-300">OK</span>'}</td>
+    </tr>`).join('') || `<tr><td colspan="9" class="text-center text-slate-500 py-8">No inventory rows</td></tr>`;
+}
+
+function renderAlerts() {
+  const alerts = state.summary.alerts.filter(a => !state.selectedWh || a.warehouse_id === state.selectedWh);
+  $('#alertCount').textContent = alerts.length;
+  $('#alertsList').innerHTML = alerts.map(a => `
+    <li class="px-4 py-3 hover:bg-slate-800/30">
+      <div class="flex items-center justify-between">
+        <span class="font-mono text-xs text-slate-400">${esc(a.warehouse_code)}</span>
+        <span class="text-[10px] text-slate-500">${time(a.created_at)}</span>
+      </div>
+      <div class="text-sm font-medium mt-0.5">${esc(a.product_name)}</div>
+      <div class="text-xs mt-1"><span class="text-rose-300 font-semibold num">${a.current_available ?? a.available_qty} available</span>
+        <span class="text-slate-500"> · threshold ${a.threshold}</span></div>
+      <button class="mt-2 text-[11px] text-indigo-300 hover:text-indigo-200" data-rebalance='${JSON.stringify({ p: a.product_id, w: a.warehouse_id })}'>↪ Rebalance via transfer</button>
+    </li>`).join('') || `<li class="px-4 py-8 text-center text-sm text-slate-500">No open alerts 🎉</li>`;
+  $$('[data-rebalance]').forEach(b => b.onclick = () => {
+    const { p, w } = JSON.parse(b.dataset.rebalance);
+    const donor = state.summary.inventory.filter(i => i.product_id === p && i.warehouse_id !== w).sort((a, b) => b.available - a.available)[0];
+    const f = $('#transferForm');
+    f.product_id.value = p; f.to_warehouse_id.value = w;
+    if (donor) f.from_warehouse_id.value = donor.warehouse_id;
+    switchTab('ops'); updateTransferHint(); f.quantity.focus();
+  });
+}
+
+function populateSelects() {
+  const ws = state.summary.warehouses;
+  const key = JSON.stringify([ws.map(w => w.id + w.name), state.products.map(p => p.id + p.sku)]);
+  if (key === state.optionsKey) return;
+  state.optionsKey = key;
+  const whOpts = ws.map(w => `<option value="${w.id}">${esc(w.name)} (${esc(w.code)})</option>`).join('');
+  const prodOpts = state.products.map(p => `<option value="${p.id}">${esc(p.sku)} — ${esc(p.name)}</option>`).join('');
+  $$('.sel-wh').forEach(s => { const v = s.value; s.innerHTML = whOpts; if (v) s.value = v; });
+  $$('.sel-wh-auto').forEach(s => { const v = s.value; s.innerHTML = `<option value="">⚙ Auto (most available)</option>` + whOpts; s.value = v; });
+  $$('.sel-product').forEach(s => { const v = s.value; s.innerHTML = prodOpts; if (v) s.value = v; });
+  // sensible defaults
+  const tf = $('#transferForm');
+  if (!tf.dataset.init && ws.length > 1) {
+    tf.from_warehouse_id.value = ws.find(w => w.code === 'WH-KHI')?.id ?? ws[0].id;
+    tf.to_warehouse_id.value = ws.find(w => w.code === 'WH-MUX')?.id ?? ws[1].id;
+    tf.dataset.init = '1';
+  }
+  const sf = $('#simForm');
+  if (!sf.dataset.init) {
+    sf.warehouse_id.value = ws.find(w => w.code === 'WH-MUX')?.id ?? ws[0]?.id;
+    sf.product_id.value = state.products.find(p => p.sku === 'SKU-LAP-01')?.id ?? state.products[0]?.id;
+    sf.dataset.init = '1';
+  }
+}
+
+function renderAll() {
+  if (!state.summary) return;
+  renderKpis(); renderWhTabs(); renderWhCards(); renderInventory(); renderAlerts(); populateSelects(); updateTransferHint();
+}
+
+/* ---------------------------- tab data loads ---------------------------- */
+async function loadOrders() {
+  const params = new URLSearchParams({ limit: '150' });
+  if (state.orderStatus) params.set('status', state.orderStatus);
+  if (state.selectedWh) params.set('warehouse_id', state.selectedWh);
+  const { body } = await api('/api/orders?' + params);
+  $('#orderScope').textContent = state.selectedWh ? `· ${whById(state.selectedWh)?.name}` : '· all warehouses';
+  $$('.ost').forEach(b => b.classList.toggle('tab-active', b.dataset.status === state.orderStatus));
+  const badge = { PLACED: 'bg-indigo-500/15 text-indigo-300', DELIVERED: 'bg-emerald-500/15 text-emerald-300', CANCELLED: 'bg-slate-600/30 text-slate-400' };
+  $('#ordersBody').innerHTML = body.map(o => `
+    <tr class="hover:bg-slate-800/30">
+      <td class="num text-slate-400">${o.id}</td>
+      <td>${esc(o.customer_name)}${o.idempotency_key ? ` <span title="Idempotency-Key: ${esc(o.idempotency_key)}" class="text-[10px] text-cyan-400">🔑</span>` : ''}</td>
+      <td class="font-mono text-xs text-slate-400">${esc(o.warehouse_code)}</td>
+      <td class="font-mono text-xs">${esc(o.sku)}</td>
+      <td class="text-right num">${o.quantity}</td>
+      <td class="text-right num text-slate-400">${money(o.order_value)}</td>
+      <td><span class="text-xs px-2 py-0.5 rounded-full ${badge[o.status]}">${o.status}</span></td>
+      <td class="text-xs text-slate-400">${time(o.created_at)}</td>
+      <td class="text-right whitespace-nowrap">${o.status === 'PLACED' ? `
+        <button class="btn !py-1 !px-2.5 !text-xs bg-emerald-600 hover:bg-emerald-500 text-white" data-act="deliver" data-id="${o.id}">Deliver</button>
+        <button class="btn !py-1 !px-2.5 !text-xs bg-slate-700 hover:bg-rose-600 text-white" data-act="cancel" data-id="${o.id}">Cancel</button>` : '<span class="text-xs text-slate-600">—</span>'}</td>
+    </tr>`).join('') || `<tr><td colspan="9" class="text-center text-slate-500 py-8">No orders yet — place one above or run the concurrency test.</td></tr>`;
+  $$('#ordersBody [data-act]').forEach(b => b.onclick = async () => {
+    b.disabled = true;
+    try {
+      const { body: o } = await api(`/api/orders/${b.dataset.id}/${b.dataset.act}`, { method: 'POST' });
+      toast(`Order #${o.id} ${o.status.toLowerCase()} (${o.quantity} × ${o.sku} @ ${o.warehouse_code})`);
+      await refresh();
+    } catch (e) { toast(e.message, 'err'); b.disabled = false; }
+  });
+}
+
+async function loadLedger() {
+  const params = new URLSearchParams({ limit: '150' });
+  if (state.selectedWh) params.set('warehouse_id', state.selectedWh);
+  const [m, t] = await Promise.all([api('/api/movements?' + params), api('/api/transfers?' + params)]);
+  const typeColor = { IN: 'text-emerald-300', OUT: 'text-rose-300', ADJUSTMENT: 'text-amber-300', TRANSFER_IN: 'text-cyan-300', TRANSFER_OUT: 'text-fuchsia-300' };
+  $('#movementsBody').innerHTML = m.body.map(r => `
+    <tr class="hover:bg-slate-800/30">
+      <td class="num text-slate-500">${r.id}</td><td class="text-xs text-slate-400">${dateTime(r.created_at)}</td>
+      <td class="font-mono text-xs">${esc(r.warehouse_code)}</td><td class="font-mono text-xs">${esc(r.sku)}</td>
+      <td class="text-xs font-semibold ${typeColor[r.movement_type]}">${r.movement_type}</td>
+      <td class="text-right num font-semibold ${r.quantity_delta > 0 ? 'text-emerald-300' : 'text-rose-300'}">${r.quantity_delta > 0 ? '+' : ''}${r.quantity_delta}</td>
+      <td class="text-xs text-slate-500">${r.reference_id ?? '—'}</td><td class="text-xs text-slate-400">${esc(r.note ?? '')}</td>
+    </tr>`).join('') || `<tr><td colspan="8" class="text-center text-slate-500 py-8">No movements</td></tr>`;
+  $('#transfersBody').innerHTML = t.body.map(r => `
+    <tr class="hover:bg-slate-800/30">
+      <td class="num text-slate-500">${r.id}</td><td class="text-xs text-slate-400">${dateTime(r.created_at)}</td>
+      <td class="font-mono text-xs">${esc(r.sku)}</td>
+      <td class="font-mono text-xs">${esc(r.from_warehouse_code)} → ${esc(r.to_warehouse_code)}</td>
+      <td class="text-right num">${r.quantity}</td>
+      <td><span class="text-xs px-2 py-0.5 rounded-full ${r.status === 'COMPLETED' ? 'bg-emerald-500/15 text-emerald-300' : 'bg-rose-500/15 text-rose-300'}">${r.status}</span></td>
+      <td class="text-xs text-slate-400">${esc(r.note ?? '')}</td>
+    </tr>`).join('') || `<tr><td colspan="7" class="text-center text-slate-500 py-8">No transfers yet</td></tr>`;
+}
+
+async function loadTabData() {
+  try {
+    if (state.tab === 'orders') await loadOrders();
+    if (state.tab === 'ledger') await loadLedger();
+  } catch (e) { console.error(e); }
+}
+
+/* ------------------------------- refresh ------------------------------- */
+async function loadProducts() { state.products = (await api('/api/products')).body; }
+
+async function refresh() {
+  try {
+    const { body } = await api('/api/dashboard/summary');
+    state.summary = body;
+    renderAll();
+    await loadTabData();
+    $('#liveDot').className = 'h-2 w-2 rounded-full bg-emerald-400 pulse-dot';
+    $('#lastRefresh').textContent = 'live · ' + new Date().toLocaleTimeString();
+  } catch (e) {
+    $('#liveDot').className = 'h-2 w-2 rounded-full bg-rose-500';
+    $('#lastRefresh').textContent = 'offline — ' + e.message;
+  }
+}
+
+function switchTab(tab) {
+  state.tab = tab;
+  $$('.sec-tab').forEach(b => b.classList.toggle('tab-active', b.dataset.tab === tab));
+  $$('.panel').forEach(p => p.classList.toggle('hidden', p.dataset.panel !== tab));
+  loadTabData();
+}
+
+function updateTransferHint() {
+  const f = $('#transferForm');
+  if (!state.summary || !f.product_id.value) return;
+  const find = (w) => state.summary.inventory.find(i => i.warehouse_id === Number(w) && i.product_id === Number(f.product_id.value));
+  const src = find(f.from_warehouse_id.value), dst = find(f.to_warehouse_id.value);
+  $('#transferHint').innerHTML = `Source available: <b class="text-emerald-300">${src?.available ?? 0}</b> · Destination available: <b class="text-slate-200">${dst?.available ?? 0}</b>` +
+    (f.from_warehouse_id.value === f.to_warehouse_id.value ? ' · <span class="text-rose-300">source and destination must differ</span>' : '');
+}
+
+/* ------------------------------- forms -------------------------------- */
+const formData = (f) => Object.fromEntries(new FormData(f).entries());
+
+async function submitWith(form, fn) {
+  const btn = $('button[type=submit], button:not([type])', form);
+  btn.disabled = true;
+  try { await fn(); } catch (e) { toast(e.message, 'err'); } finally { btn.disabled = false; }
+}
+
+$('#orderForm').onsubmit = (ev) => { ev.preventDefault(); submitWith(ev.target, async () => {
+  const d = formData(ev.target);
+  const payload = { customer_name: d.customer_name, product_id: Number(d.product_id), quantity: Number(d.quantity) };
+  if (d.warehouse_id) payload.warehouse_id = Number(d.warehouse_id);
+  const headers = d.idem ? { 'Idempotency-Key': d.idem } : {};
+  const { status, body } = await api('/api/orders', { method: 'POST', body: JSON.stringify(payload), headers });
+  toast(status === 200 ? `Idempotent replay → existing order #${body.id} returned (no stock touched)` : `Order #${body.id} placed: ${body.quantity} × ${body.sku} from ${body.warehouse_code}`, status === 200 ? 'info' : 'ok');
+  await refresh();
+}); };
+
+$('#movementForm').onsubmit = (ev) => { ev.preventDefault(); submitWith(ev.target, async () => {
+  const d = formData(ev.target);
+  const { body } = await api('/api/movements', { method: 'POST', body: JSON.stringify({
+    warehouse_id: Number(d.warehouse_id), product_id: Number(d.product_id), movement_type: d.movement_type,
+    quantity: Number(d.quantity), note: d.note || null }) });
+  toast(`${body.movement_type} ${body.quantity_delta > 0 ? '+' : ''}${body.quantity_delta} × ${body.sku} @ ${body.warehouse_code} recorded`);
+  await refresh();
+}); };
+
+$('#transferForm').onsubmit = (ev) => { ev.preventDefault(); submitWith(ev.target, async () => {
+  const d = formData(ev.target);
+  const { body } = await api('/api/transfers', { method: 'POST', body: JSON.stringify({
+    product_id: Number(d.product_id), from_warehouse_id: Number(d.from_warehouse_id), to_warehouse_id: Number(d.to_warehouse_id),
+    quantity: Number(d.quantity), note: d.note || null }) });
+  toast(`Transfer #${body.id}: ${body.quantity} × ${body.sku} ${body.from_warehouse_code} → ${body.to_warehouse_code}`);
+  await refresh();
+}); };
+['product_id', 'from_warehouse_id', 'to_warehouse_id'].forEach(n => $('#transferForm')[n].addEventListener('change', updateTransferHint));
+
+$('#productForm').onsubmit = (ev) => { ev.preventDefault(); submitWith(ev.target, async () => {
+  const d = formData(ev.target);
+  const { body } = await api('/api/products', { method: 'POST', body: JSON.stringify({
+    sku: d.sku, name: d.name, category: d.category || 'General', unit_price: Number(d.unit_price),
+    low_stock_threshold: Number(d.low_stock_threshold || 15) }) });
+  toast(`Product ${body.sku} created — restock it via an IN movement`);
+  ev.target.reset(); await loadProducts(); await refresh();
+}); };
+
+$('#warehouseForm').onsubmit = (ev) => { ev.preventDefault(); submitWith(ev.target, async () => {
+  const d = formData(ev.target);
+  const { body } = await api('/api/warehouses', { method: 'POST', body: JSON.stringify({
+    code: d.code, name: d.name, city: d.city, capacity: Number(d.capacity) }) });
+  toast(`Warehouse ${body.code} created`);
+  ev.target.reset(); await refresh();
+}); };
+
+$('#simForm').onsubmit = (ev) => { ev.preventDefault(); submitWith(ev.target, async () => {
+  const f = ev.target, d = formData(f);
+  const payload = {
+    warehouse_id: Number(d.warehouse_id), product_id: Number(d.product_id),
+    concurrent_requests: Number(d.concurrent_requests), quantity: Number(d.quantity),
+    release_after: f.release_after.checked,
+    reset_available_to: f.do_reset.checked ? Number(d.reset_available_to) : null,
+  };
+  $('#simResult').innerHTML = `<div class="flex items-center gap-3 text-indigo-300"><span class="h-3 w-3 rounded-full bg-indigo-400 pulse-dot"></span> Releasing ${payload.concurrent_requests} buyers simultaneously…</div>`;
+  const { body: r } = await api('/api/simulate/concurrency', { method: 'POST', body: JSON.stringify(payload) });
+  renderSim(r);
+  await refresh();
+}); };
+
+function renderSim(r) {
+  const pass = r.verdict === 'PASS';
+  const stat = (label, value, color, sub = '') => `
+    <div class="rounded-xl bg-slate-900/70 border border-slate-800 p-4 text-center">
+      <div class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">${label}</div>
+      <div class="text-3xl font-black num ${color}">${value}</div>
+      <div class="text-[11px] text-slate-500">${sub}</div>
+    </div>`;
+  $('#simResult').innerHTML = `
+    <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+      <div>
+        <div class="text-xs text-slate-400">${esc(r.target.warehouse_name)} · ${esc(r.target.sku)} — ${esc(r.target.product_name)}</div>
+        <div class="text-lg font-bold text-slate-100">${r.placed} Placed | ${r.rejected_409} Rejected (409) | ${r.oversold_units} Oversold | Available = ${r.after.available}</div>
+      </div>
+      <span class="px-4 py-2 rounded-full text-sm font-bold ${pass ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/40' : 'bg-rose-500/15 text-rose-300 border border-rose-500/40'}">${pass ? '✔ PASS — zero overselling' : '✖ FAIL'}</span>
+    </div>
+    <div class="grid grid-cols-2 md:grid-cols-5 gap-3">
+      ${stat('Buyers', r.concurrent_requests, 'text-slate-100', `${r.quantity_per_order} unit(s) each`)}
+      ${stat('Placed', r.placed, 'text-emerald-300', `expected ${r.expected_placed}`)}
+      ${stat('Rejected 409', r.rejected_409, 'text-amber-300', 'insufficient stock')}
+      ${stat('Oversold', r.oversold_units, r.oversold_units ? 'text-rose-400' : 'text-emerald-300', 'units beyond stock')}
+      ${stat('Server errors', r.errors, r.errors ? 'text-rose-400' : 'text-emerald-300', '5xx / exceptions')}
+    </div>
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-3 mt-3 text-sm">
+      <div class="rounded-xl bg-slate-900/70 border border-slate-800 p-4">
+        <div class="text-[11px] uppercase text-slate-400 font-semibold mb-1">Before</div>
+        on-hand <b>${r.before.on_hand}</b> · reserved <b>${r.before.reserved}</b> · available <b class="text-emerald-300">${r.before.available}</b></div>
+      <div class="rounded-xl bg-slate-900/70 border border-slate-800 p-4">
+        <div class="text-[11px] uppercase text-slate-400 font-semibold mb-1">After</div>
+        on-hand <b>${r.after.on_hand}</b> · reserved <b class="text-amber-300">${r.after.reserved}</b> · available <b class="${r.after.available === 0 ? 'text-rose-300' : 'text-emerald-300'}">${r.after.available}</b>
+        <div class="text-xs mt-1 ${r.invariant_reserved_le_on_hand ? 'text-emerald-400' : 'text-rose-400'}">reserved ≤ on_hand: ${r.invariant_reserved_le_on_hand ? 'holds' : 'VIOLATED'}</div></div>
+      <div class="rounded-xl bg-slate-900/70 border border-slate-800 p-4">
+        <div class="text-[11px] uppercase text-slate-400 font-semibold mb-1">Timing</div>
+        total <b>${r.duration_ms} ms</b> · p50 <b>${r.latency_ms.p50}</b> · p95 <b>${r.latency_ms.p95}</b> · max <b>${r.latency_ms.max}</b> ms
+        ${r.released ? `<div class="text-xs mt-1 text-cyan-300">Simulated orders cancelled → available back to ${r.final?.available}</div>` : ''}</div>
+    </div>
+    ${r.error_samples?.length ? `<pre class="mt-3 text-xs text-rose-300 whitespace-pre-wrap">${esc(r.error_samples.join('\n'))}</pre>` : ''}`;
+}
+
+/* -------------------------------- boot -------------------------------- */
+$$('.sec-tab').forEach(b => b.onclick = () => switchTab(b.dataset.tab));
+$$('.ost').forEach(b => b.onclick = () => { state.orderStatus = b.dataset.status; loadOrders(); });
+$('#lowOnly').onchange = renderInventory;
+
+(async function boot() {
+  switchTab('inventory');
+  try { await loadProducts(); } catch (e) { toast('Cannot reach API: ' + e.message, 'err'); }
+  await refresh();
+  setInterval(() => { if (!document.hidden) refresh(); }, 3000);
+})();
+</script>
+</body>
+</html>

@@ -73,7 +73,10 @@ docker compose up --build -d
 docker compose exec api pytest -v
 docker compose exec api python tests/stress_test.py
 
-# 4. Reset cleanly back to fresh 5-warehouse seed data
+# 4. (Optional) Generate realistic synthetic data with Faker
+docker compose exec api python scripts/seed_faker.py --warehouses 2 --products 12 --orders 60 --seed 42
+
+# 5. Reset cleanly back to fresh 5-warehouse seed data
 docker compose down -v && docker compose up --build -d
 ```
 

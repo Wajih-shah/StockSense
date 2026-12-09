@@ -1,6 +1,6 @@
 services:
   db:
-    image: postgres:16-alpine
+    image: postgres:16
     container_name: stocksense-db
     restart: unless-stopped
     environment:
@@ -34,6 +34,8 @@ services:
       WORKERS: ${WORKERS:-2}
     ports:
       - "8000:8000"
+    volumes:
+      - ./app/static:/app/app/static:ro
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')"]
       interval: 10s
